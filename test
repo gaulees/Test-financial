@@ -1,0 +1,63 @@
+"""
+Daily News & Movers Stock Scanner — Streamlit MVP (No-yfinance Safe)
+
+- Groups by your major verticals: Tech, Healthcare, Energy, Financial Service,
+  Communication Service, Consumer Markets, Transportation (subset of Industrials).
+- Works without yfinance (falls back to Yahoo CSV via requests).
+- Optional FinBERT; falls back to neutral sentiment if transformers/torch missing.
+- Custom CSS + a tiny JS helper already injected.
+
+Not financial advice.
+"""
+from __future__ import annotations
+import os, math, io
+from datetime import datetime, timedelta, timezone
+from dataclasses import dataclass
+from typing import List, Dict
+
+import pandas as pd, numpy as np, requests
+
+# Optional deps (fail-soft)
+try:
+    import yfinance as yf
+    _HAS_YF = True
+except Exception:
+    yf = None
+    _HAS_YF = False
+
+try:
+    from transformers import pipeline
+    _HAS_TX = True
+except Exception:
+    pipeline = None
+    _HAS_TX = False
+
+try:
+    import streamlit as st
+    import plotly.express as px
+    _HAS_PLOTLY = True
+except Exception as e:
+    raise RuntimeError("Streamlit is required: pip install streamlit\n" + str(e))
+
+# ---------- Config ----------
+APP_TITLE = "Daily News & Movers Scanner"
+HEADLINES_PER_TICKER = 5
+MAX_TICKERS = 200
+NEWS_LOOKBACK_HOURS = 48
+PRICE_LOOKBACK_DAYS = 8
+VOLUME_LOOKBACK_DAYS = 21
+BUY_THRESH = 0.35
+SELL_THRESH = -0.15
+
+NEWSAPI_KEY = os.getenv("NEWSAPI_KEY")
+FINNHUB_KEY = os.getenv("FINNHUB_KEY")
+POLYGON_KEY = os.getenv("POLYGON_KEY")
+
+UTC = timezone.utc
+
+# ---------- Vertical mapping ----------
+VERTICAL_ALIASES = {
+    "Information Technology": "Tech",
+    "Health Care": "Healthcare",
+    "Energy": "Energy",
+    "Financials": "Financial Service",
